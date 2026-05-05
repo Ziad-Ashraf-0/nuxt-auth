@@ -76,8 +76,20 @@ function navigateToAuthPage(nuxtApp: NuxtApp, href: string, isInternalRouting = 
   }
 
   // Wait for the `window.location.href` navigation from above to complete to avoid showing content. If that doesn't work fast enough, delegate navigation back to the `vue-router` (risking a vue-router 404 warning in the console, but still avoiding content-flashes of the protected target page)
-  const waitForNavigationWithFallbackToRouter = new Promise(resolve => setTimeout(resolve, 60 * 1000))
-    .then(() => router.push(href))
+  let timeoutId: ReturnType<typeof setTimeout>
+
+  const waitForNavigationWithFallbackToRouter = new Promise<void>((resolve) => {
+    timeoutId = setTimeout(resolve, 60 * 1000)
+  }).then(() => router.push(href))
+
+  // SSO navigation succeeded → page is unloading → cancel timer
+  window.addEventListener('pagehide', () => clearTimeout(timeoutId), { once: true })
+  // User pressed Back → bfcache restored page → cancel timer
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) {
+      clearTimeout(timeoutId)
+    }
+  }, { once: true })
 
   return waitForNavigationWithFallbackToRouter as Promise<void | undefined>
 }
